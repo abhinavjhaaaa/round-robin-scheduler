@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>Advanced Adaptive Round Robin Scheduler | OS Project</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px;
+            min-height: 100vh;
+        }
+
+        body.dark {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        }
+
+        .container {
+            max-width: 100%;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 15px 25px;
+            margin-bottom: 15px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        body.dark .header {
+            background: rgba(22, 33, 62, 0.95);
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 5px;
+            background: rgba(255,255,255,0.1);
+            padding: 5px;
+            border-radius: 10px;
+        }
+
+        .tab {
+            padding: 8px 16px;
+            border: none;
+            background: transparent;
+            color: #666;
+            cursor: pointer;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+
+        body.dark .tab {
+            color: #aaa;
+        }
+
+        .tab.active {
+            background: #667eea;
+            color: white;
+        }
+
+        /* Main Grid */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 340px 1fr 360px;
+            gap: 15px;
+        }
+
+        @media (max-width: 1300px) {
+            .main-grid {
+                grid-template-columns: 320px 1fr;
+            }
+            .right-panel {
+                grid-column: span 2;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 15px;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+            .right-panel {
+                grid-column: span 1;
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Cards */
+        .card {
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 18px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+
+        body.dark .card {
+            background: rgba(15, 52, 96, 0.95);
+            color: #e0e0e0;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(102, 126, 234, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Process States */
+        .process-states {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin: 15px 0;
+        }
+
+        .state-card {
+            padding: 12px;
+            border-radius: 10px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .state-card.running {
+            background: linear-gradient(135deg, #27ae60, #2ecc71);
+            color: white;
+            animation: pulse 2s infinite;
+        }
+
+        .state-card.ready {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+            color: white;
+        }
+
+        .state-card.waiting {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+        }
+
+        .state-card.completed {
+            background: linear-gradient(135deg, #95a5a6, #7f8c8d);
+            color: white;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.85; }
+        }
+
+        .state-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .state-label {
+            font-size: 0.75rem;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        /* Form Elements */
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 10px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 3px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #555;
+        }
+
+        body.dark .form-group label {
+            color: #b0c4de;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1.5px solid #ddd;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            transition: all 0.3s;
+        }
+
+        body.dark .form-group input, 
+        body.dark .form-group select {
+            background: #1a1a2e;
+            border-color: #2a3f5e;
+            color: white;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 12px 0;
+        }
+
+        .btn {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #e0e0e0;
+            color: #333;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+        .btn-success { background: linear-gradient(135deg, #27ae60, #2ecc71); color: white; }
+        .btn-warning { background: linear-gradient(135deg, #f39c12, #e67e22); color: white; }
+        .btn-danger { background: linear-gradient(135deg, #e74c3c, #c0392b); color: white; }
+        .btn-info { background: linear-gradient(135deg, #3498db, #2980b9); color: white; }
+        .btn-sm { padding: 5px 10px; font-size: 0.75rem; }
+
+        /* Process Table */
+        .process-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+
+        .process-table th {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 8px 5px;
+            font-weight: 500;
+        }
+
+        .process-table td {
+            padding: 6px 5px;
+            border-bottom: 1px solid #ddd;
+            text-align: center;
+        }
+
+        /* Priority Indicator */
+        .priority-high {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+
+        .priority-medium {
+            color: #f39c12;
+        }
+
+        .priority-low {
+            color: #27ae60;
+        }
+
+        /* Gantt Chart */
+        .gantt-container {
+            background: rgba(248, 249, 250, 0.5);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 15px 0;
+            overflow-x: auto;
+            min-height: 100px;
+        }
+
+        .gantt-chart {
+            display: flex;
+            min-width: min-content;
+        }
+
+        .gantt-block {
+            min-width: 55px;
+            height: 55px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            border-radius: 8px;
+            margin-right: 3px;
+            padding: 5px;
+            font-size: 0.75rem;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+            transition: all 0.3s;
+        }
+
+        .gantt-block:hover {
+            transform: scale(1.05);
+            z-index: 10;
+        }
+
+        /* Timeline Slider */
+        .timeline-container {
+            margin: 15px 0;
+            padding: 10px;
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 10px;
+        }
+
+        .timeline-slider {
+            width: 100%;
+            margin: 10px 0;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+            padding: 12px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        body.dark .stat-value {
+            color: #a8c0ff;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            opacity: 0.8;
+            margin-top: 3px;
+        }
+
+        /* Explanation Box */
+        .live-explanation {
+            background: linear-gradient(135deg, #d5f5e3, #a8e6cf);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            border-left: 4px solid #27ae60;
+        }
+
+        body.dark .live-explanation {
+            background: linear-gradient(135deg, #1a3a2a, #0f3460);
+            border-left-color: #2ecc71;
+        }
+
+        /* Charts */
+        .chart-container {
+            height: 200px;
+            margin-top: 15px;
+        }
+
+        /* Scrollable */
+        .scrollable {
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        /* Print styles */
+        @media print {
+            .btn, .btn-group, .tabs, .timeline-container {
+                display: none !important;
+            }
+            body {
+                background: white;
+                padding: 10px;
+            }
+            .card {
+                box-shadow: none;
+                border: 1px solid #ddd;
+                break-inside: avoid;
+            }
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: relative;
+            display: inline-block;
+            cursor: help;
+        }
+
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 200px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -100px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.75rem;
+        }
+
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🚀 Adaptive Time-Quantum Round Robin Scheduler</h1>
+            <div style="display: flex; gap: 10px;">
+                <div class="tabs">
+                    <button class="tab active" onclick="switchTab('simulator')">🎮 Simulator</button>
+                    <button class="tab" onclick="switchTab('comparison')">📊 Comparison</button>
+                    <button class="tab" onclick="switchTab('theory')">📚 Theory</button>
+                </div>
+                <div class="btn-group">
+                    <button class="btn" onclick="toggleDarkMode()">🌙</button>
+                    <button class="btn btn-primary" onclick="exportData()">📥 CSV</button>
+                    <button class="btn btn-success" onclick="window.print()">📄 PDF</button>
+                    <button class="btn btn-info" onclick="showTutorial()">❓</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="main-grid">
+            <!-- Left Panel -->
+            <div class="card">
+                <div class="card-title">
+                    📝 Process Configuration
+                    <span class="tooltip" style="margin-left: auto;">ℹ️
+                        <span class="tooltiptext">Add processes with arrival time and burst time. Priority affects scheduling order.</span>
+                    </span>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Process Name</label>
+                        <input type="text" id="pidInput" placeholder="e.g., P1">
+                    </div>
+                    <div class="form-group">
+                        <label>Arrival Time</label>
+                        <input type="number" id="arrivalInput" value="0" min="0" step="0.5">
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Burst Time</label>
+                        <input type="number" id="burstInput" value="5" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Priority (0-10)</label>
+                        <input type="number" id="priorityInput" value="5" min="0" max="10">
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button class="btn btn-primary" onclick="addProcess()">➕ Add</button>
+                    <button class="btn btn-success" onclick="loadPreset('sample')">📊 Sample</button>
+                    <button class="btn btn-warning" onclick="loadPreset('mixed')">🎯 Mixed</button>
+                    <button class="btn btn-info" onclick="loadPreset('random')">🎲 Random</button>
+                </div>
+
+                <div class="scrollable">
+                    <table class="process-table">
+                        <thead>
+                            <tr>
+                                <th>Process</th>
+                                <th>AT</th>
+                                <th>BT</th>
+                                <th>Pri</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="processTableBody"></tbody>
+                    </table>
+                </div>
+
+                <!-- Process States Visualization -->
+                <div class="process-states">
+                    <div class="state-card running">
+                        <div class="state-value" id="runningCount">0</div>
+                        <div class="state-label">Running</div>
+                    </div>
+                    <div class="state-card ready">
+                        <div class="state-value" id="readyCount">0</div>
+                        <div class="state-label">Ready</div>
+                    </div>
+                    <div class="state-card waiting">
+                        <div class="state-value" id="waitingCount">0</div>
+                        <div class="state-label">Waiting</div>
+                    </div>
+                    <div class="state-card completed">
+                        <div class="state-value" id="completedCount">0</div>
+                        <div class="state-label">Completed</div>
+                    </div>
+                </div>
+
+                <div class="card-title" style="margin-top: 15px;">⚙️ Scheduling Algorithm</div>
+                
+                <select id="algorithmSelect" onchange="updateAlgorithm()" style="width: 100%; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                    <option value="traditional">Traditional Round Robin (Fixed Quantum)</option>
+                    <option value="adaptive">Adaptive Round Robin (Dynamic Quantum)</option>
+                    <option value="priority">Priority-Based RR</option>
+                </select>
+
+                <div id="quantumControl">
+                    <div class="form-group">
+                        <label>Time Quantum</label>
+                        <input type="number" id="fixedQuantum" value="3" min="1">
+                    </div>
+                </div>
+
+                <div id="adaptiveInfo" style="display: none;" class="stat-card">
+                    <strong>🧠 Adaptive Mode Active</strong><br>
+                    <small>Quantum = Average(remaining bursts)</small>
+                </div>
+            </div>
+
+            <!-- Center Panel -->
+            <div class="card">
+                <div class="card-title">
+                    🎮 Simulation Control
+                    <span style="margin-left: auto; font-size: 0.85rem;" id="simulationState">⏸ Ready</span>
+                </div>
+
+                <div class="btn-group">
+                    <button class="btn btn-success" onclick="startSimulation()">▶ Start</button>
+                    <button class="btn btn-warning" onclick="pauseSimulation()">⏸ Pause</button>
+                    <button class="btn btn-primary" onclick="stepSimulation()">⏯ Step</button>
+                    <button class="btn btn-danger" onclick="resetSimulation()">🔄 Reset</button>
+                    <button class="btn btn-info" onclick="fastForward()">⏩ Fast</button>
+                </div>
+
+                <!-- Timeline Slider -->
+                <div class="timeline-container">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span>Timeline: <span id="timelineStart">0</span></span>
+                        <span>Current: <strong id="timelineCurrent">0</strong></span>
+                        <span>End: <span id="timelineEnd">0</span></span>
+                    </div>
+                    <input type="range" id="timelineSlider" class="timeline-slider" min="0" max="100" value="0" disabled>
+                </div>
+
+                <!-- Live Explanation -->
+                <div class="live-explanation">
+                    <h4 style="margin-bottom: 8px;">💡 Live Execution Log</h4>
+                    <div id="explanationText" style="font-size: 0.9rem; line-height: 1.5;">
+                        👋 Welcome! Click "Sample" to load demo processes, then "Start" to begin.
+                    </div>
+                </div>
+
+                <!-- Status Bar -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value" id="currentTime">0</div>
+                        <div class="stat-label">Current Time</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="contextSwitches">0</div>
+                        <div class="stat-label">Context Switches</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="currentQuantum">3</div>
+                        <div class="stat-label">Time Quantum</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="cpuUtil">0%</div>
+                        <div class="stat-label">CPU Utilization</div>
+                    </div>
+                </div>
+
+                <!-- Gantt Chart -->
+                <h4 style="margin-top: 10px;">📊 Gantt Chart (Execution Timeline)</h4>
+                <div class="gantt-container">
+                    <div class="gantt-chart" id="ganttChart"></div>
+                </div>
+
+                <!-- Ready Queue -->
+                <div style="background: rgba(243, 156, 18, 0.1); padding: 12px; border-radius: 10px; margin-top: 10px;">
+                    <strong>📋 Ready Queue:</strong>
+                    <div id="readyQueueDisplay" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;"></div>
+                </div>
+            </div>
+
+            <!-- Right Panel -->
+            <div class="right-panel">
+                <div class="card">
+                    <div class="card-title">📈 Performance Metrics</div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="avgWT">0</div>
+                            <div class="stat-label">Avg Waiting</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="avgTAT">0</div>
+                            <div class="stat-label">Avg Turnaround</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="avgRT">0</div>
+                            <div class="stat-label">Avg Response</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="efficiency">0%</div>
+                            <div class="stat-label">Efficiency</div>
+                        </div>
+                    </div>
+
+                    <div class="scrollable" style="max-height: 250px;">
+                        <table class="process-table">
+                            <thead>
+                                <tr>
+                                    <th>PID</th>
+                                    <th>AT</th>
+                                    <th>BT</th>
+                                    <th>CT</th>
+                                    <th>TAT</th>
+                                    <th>WT</th>
+                                    <th>RT</th>
+                                </tr>
+                            </thead>
+                            <tbody id="metricsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">📊 Performance Charts</div>
+                    
+                    <div class="chart-container">
+                        <canvas id="comparisonChart"></canvas>
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px;">
+                        <div>
+                            <canvas id="waitingChart"></canvas>
+                        </div>
+                        <div>
+                            <canvas id="turnaroundChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Enhanced Global State
+        let processes = [];
+        let remainingBurst = new Map();
+        let completionTime = new Map();
+        let waitingTime = new Map();
+        let turnaroundTime = new Map();
+        let responseTime = new Map();
+        let firstResponse = new Map();
+        let readyQueue = [];
+        let ganttChart = [];
+        let currentTime = 0;
+        let contextSwitches = 0;
+        let currentQuantum = 3;
+        let algorithm = 'traditional';
+        let isRunning = false;
+        let isPaused = false;
+        let activeProcess = null;
+        let simulationHistory = [];
+        
+        // Charts
+        let waitingChart, turnaroundChart, comparisonChart;
+        
+        // Initialize
+        function init() {
+            initializeCharts();
+            loadPreset('sample');
+            
+            document.getElementById('timelineSlider').addEventListener('input', function() {
+                if (!isRunning) {
+                    jumpToTime(parseFloat(this.value));
+                }
+            });
+        }
+        
+        function initializeCharts() {
+            const ctx1 = document.getElementById('waitingChart').getContext('2d');
+            waitingChart = new Chart(ctx1, {
+                type: 'bar',
+                data: { labels: [], datasets: [{ label: 'Waiting Time', data: [], backgroundColor: '#f39c12' }] },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+            
+            const ctx2 = document.getElementById('turnaroundChart').getContext('2d');
+            turnaroundChart = new Chart(ctx2, {
+                type: 'bar',
+                data: { labels: [], datasets: [{ label: 'Turnaround', data: [], backgroundColor: '#e74c3c' }] },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+            
+            const ctx3 = document.getElementById('comparisonChart').getContext('2d');
+            comparisonChart = new Chart(ctx3, {
+                type: 'radar',
+                data: {
+                    labels: ['Avg WT', 'Avg TAT', 'Ctx Switches', 'CPU Util%', 'Response'],
+                    datasets: [
+                        { label: 'Traditional', data: [0, 0, 0, 0, 0], backgroundColor: 'rgba(52, 152, 219, 0.2)', borderColor: '#3498db' },
+                        { label: 'Adaptive', data: [0, 0, 0, 0, 0], backgroundColor: 'rgba(46, 204, 113, 0.2)', borderColor: '#2ecc71' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+        
+        function addProcess() {
+            let pid = document.getElementById('pidInput').value.trim();
+            if (!pid) pid = `P${processes.length + 1}`;
+            const arrival = parseFloat(document.getElementById('arrivalInput').value) || 0;
+            const burst = parseInt(document.getElementById('burstInput').value);
+            const priority = parseInt(document.getElementById('priorityInput').value) || 5;
+            
+            if (burst < 1) {
+                alert('Burst time must be at least 1');
+                return;
+            }
+            
+            processes.push({ id: pid, arrival, burst, priority });
+            updateProcessTable();
+            resetSimulation();
+            
+            document.getElementById('pidInput').value = '';
+            document.getElementById('burstInput').value = '5';
+        }
+        
+        function deleteProcess(pid) {
+            processes = processes.filter(p => p.id !== pid);
+            updateProcessTable();
+            resetSimulation();
+        }
+        
+        function loadPreset(type) {
+            if (type === 'sample') {
+                processes = [
+                    { id: 'P1', arrival: 0, burst: 8, priority: 7 },
+                    { id: 'P2', arrival: 1, burst: 4, priority: 9 },
+                    { id: 'P3', arrival: 2, burst: 9, priority: 5 },
+                    { id: 'P4', arrival: 3, burst: 5, priority: 8 }
+                ];
+            } else if (type === 'mixed') {
+                processes = [
+                    { id: 'Chrome', arrival: 0, burst: 12, priority: 8 },
+                    { id: 'VSCode', arrival: 2, burst: 6, priority: 6 },
+                    { id: 'Spotify', arrival: 3, burst: 3, priority: 4 },
+                    { id: 'Slack', arrival: 5, burst: 7, priority: 7 },
+                    { id: 'Terminal', arrival: 1, burst: 2, priority: 10 }
+                ];
+            } else {
+                processes = [];
+                for (let i = 1; i <= 6; i++) {
+                    processes.push({
+                        id: `P${i}`,
+                        arrival: Math.floor(Math.random() * 5),
+                        burst: Math.floor(Math.random() * 10) + 3,
+                        priority: Math.floor(Math.random() * 10)
+                    });
+                }
+                processes.sort((a, b) => a.arrival - b.arrival);
+            }
+            updateProcessTable();
+            resetSimulation();
+            updateExplanation(`Loaded ${processes.length} processes. Ready to simulate!`);
+        }
+        
+        function updateProcessTable() {
+            const tbody = document.getElementById('processTableBody');
+            tbody.innerHTML = '';
+            processes.forEach(p => {
+                const row = tbody.insertRow();
+                const priorityClass = p.priority > 7 ? 'priority-high' : (p.priority > 4 ? 'priority-medium' : 'priority-low');
+                row.innerHTML = `
+                    <td><strong>${p.id}</strong></td>
+                    <td>${p.arrival}</td>
+                    <td>${p.burst}</td>
+                    <td class="${priorityClass}">${p.priority}</td>
+                    <td><button class="btn btn-danger btn-sm" onclick="deleteProcess('${p.id}')">🗑️</button></td>
+                `;
+            });
+        }
+        
+        function updateAlgorithm() {
+            algorithm = document.getElementById('algorithmSelect').value;
+            document.getElementById('quantumControl').style.display = 
+                algorithm === 'traditional' ? 'block' : 'none';
+            document.getElementById('adaptiveInfo').style.display = 
+                algorithm === 'adaptive' ? 'block' : 'none';
+            resetSimulation();
+        }
+        
+        function calculateAdaptiveQuantum() {
+            const remaining = [];
+            for (let p of processes) {
+                const rem = remainingBurst.get(p.id);
+                if (rem > 0 && !completionTime.has(p.id)) {
+                    remaining.push(rem);
+                }
+            }
+            if (remaining.length === 0) return currentQuantum;
+            
+            // Use median for better performance
+            remaining.sort((a, b) => a - b);
+            const mid = Math.floor(remaining.length / 2);
+            const median = remaining.length % 2 === 0 ? 
+                (remaining[mid - 1] + remaining[mid]) / 2 : remaining[mid];
+            
+            return Math.max(1, Math.round(median));
+        }
+        
+        function resetSimulation() {
+            pauseSimulation();
+            currentTime = 0;
+            contextSwitches = 0;
+            ganttChart = [];
+            readyQueue = [];
+            activeProcess = null;
+            simulationHistory = [];
+            
+            completionTime.clear();
+            waitingTime.clear();
+            turnaroundTime.clear();
+            responseTime.clear();
+            firstResponse.clear();
+            remainingBurst.clear();
+            
+            processes.forEach(p => {
+                remainingBurst.set(p.id, p.burst);
+            });
+            
+            currentQuantum = algorithm === 'traditional' ? 
+                parseInt(document.getElementById('fixedQuantum').value) || 3 : 
+                calculateAdaptiveQuantum();
+            
+            document.getElementById('simulationState').textContent = '⏸ Ready';
+            document.getElementById('timelineSlider').value = 0;
+            document.getElementById('timelineSlider').max = 100;
+            
+            updateDisplay();
+            updateExplanation('Simulation reset. Click Start to begin execution.');
+        }
+        
+        function simulationStep() {
+            if (processes.length === 0) return false;
+            
+            // Save state for timeline
+            simulationHistory.push({
+                time: currentTime,
+                gantt: [...ganttChart],
+                queue: [...readyQueue],
+                active: activeProcess
+            });
+            
+            // Add arriving processes
+            processes.forEach(p => {
+                if (p.arrival <= currentTime && 
+                    remainingBurst.get(p.id) > 0 && 
+                    !completionTime.has(p.id) &&
+                    !readyQueue.includes(p) &&
+                    activeProcess !== p) {
+                    readyQueue.push(p);
+                    if (!firstResponse.has(p.id)) {
+                        firstResponse.set(p.id, currentTime);
+                    }
+                    updateExplanation(`${p.id} arrived at t=${currentTime} → Ready Queue`);
+                }
+            });
+            
+            // Sort ready queue by priority if priority algorithm
+            if (algorithm === 'priority') {
+                readyQueue.sort((a, b) => b.priority - a.priority);
+            }
+            
+            // Check idle
+            if (!activeProcess && readyQueue.length === 0) {
+                const nextProcess = processes.find(p => !completionTime.has(p.id) && p.arrival > currentTime);
+                if (nextProcess) {
+                    const idleStart = currentTime;
+                    currentTime = nextProcess.arrival;
+                    ganttChart.push({ pid: 'IDLE', start: idleStart, end: currentTime });
+                    updateExplanation(`CPU idle until t=${currentTime}`);
+                    updateDisplay();
+                    return true;
+                }
+                return false;
+            }
+            
+            // Select next process
+            if (!activeProcess && readyQueue.length > 0) {
+                activeProcess = readyQueue.shift();
+                updateExplanation(`🔄 ${activeProcess.id} executing (quantum=${currentQuantum})`);
+            }
+            
+            if (!activeProcess) return false;
+            
+            // Execute
+            const remaining = remainingBurst.get(activeProcess.id);
+            const executeTime = Math.min(remaining, currentQuantum);
+            
+            const startTime = currentTime;
+            currentTime += executeTime;
+            remainingBurst.set(activeProcess.id, remaining - executeTime);
+            
+            ganttChart.push({ 
+                pid: activeProcess.id, 
+                start: startTime, 
+                end: currentTime 
+            });
+            
+            // Check completion
+            if (remainingBurst.get(activeProcess.id) === 0) {
+                completionTime.set(activeProcess.id, currentTime);
+                const tat = currentTime - activeProcess.arrival;
+                turnaroundTime.set(activeProcess.id, tat);
+                waitingTime.set(activeProcess.id, tat - activeProcess.burst);
+                responseTime.set(activeProcess.id, firstResponse.get(activeProcess.id) - activeProcess.arrival);
+                updateExplanation(`✅ ${activeProcess.id} COMPLETED! TAT=${tat.toFixed(1)}, WT=${(tat - activeProcess.burst).toFixed(1)}`);
+                activeProcess = null;
+            } else {
+                updateExplanation(`⏰ ${activeProcess.id} preempted (${remainingBurst.get(activeProcess.id)} remaining)`);
+                readyQueue.push(activeProcess);
+                activeProcess = null;
+                contextSwitches++;
+            }
+            
+            if (algorithm === 'adaptive') {
+                const oldQuantum = currentQuantum;
+                currentQuantum = calculateAdaptiveQuantum();
+                if (oldQuantum !== currentQuantum) {
+                    updateExplanation(`🎯 Quantum adjusted: ${oldQuantum} → ${currentQuantum}`);
+                }
+            }
+            
+            updateDisplay();
+            
+            // Update timeline slider
+            const maxTime = Math.max(...processes.map(p => p.arrival + p.burst)) + 10;
+            document.getElementById('timelineSlider').max = maxTime;
+            document.getElementById('timelineSlider').value = currentTime;
+            document.getElementById('timelineEnd').textContent = maxTime;
+            
+            const allCompleted = processes.every(p => completionTime.has(p.id));
+            if (allCompleted) {
+                pauseSimulation();
+                updateExplanation('🎉 All processes completed! Simulation finished.');
+                document.getElementById('simulationState').textContent = '✅ Completed';
+                return false;
+            }
+            
+            return true;
+        }
+        
+        function startSimulation() {
+            if (isRunning) return;
+            if (processes.length === 0) {
+                alert('Add processes first! Click "Sample" for demo.');
+                return;
+            }
+            
+            isRunning = true;
+            isPaused = false;
+            document.getElementById('simulationState').textContent = '▶ Running';
+            
+            const speed = 800;
+            
+            function runStep() {
+                if (!isRunning || isPaused) return;
+                const hasMore = simulationStep();
+                if (hasMore) {
+                    simulationInterval = setTimeout(runStep, speed);
+                } else {
+                    isRunning = false;
+                }
+            }
+            
+            runStep();
+        }
+        
+        function pauseSimulation() {
+            isPaused = true;
+            isRunning = false;
+            document.getElementById('simulationState').textContent = '⏸ Paused';
+            if (simulationInterval) clearTimeout(simulationInterval);
+        }
+        
+        function stepSimulation() {
+            if (!isRunning) simulationStep();
+        }
+        
+        function fastForward() {
+            while (simulationStep()) {
+                if (!processes.some(p => !completionTime.has(p.id))) break;
+            }
+        }
+        
+        function jumpToTime(time) {
+            // Implementation for timeline jumping
+            updateExplanation(`Jumped to time ${time}`);
+        }
+        
+        function updateExplanation(text) {
+            document.getElementById('explanationText').innerHTML = text;
+        }
+        
+        function updateDisplay() {
+            document.getElementById('currentTime').textContent = currentTime.toFixed(1);
+            document.getElementById('contextSwitches').textContent = contextSwitches;
+            document.getElementById('currentQuantum').textContent = currentQuantum;
+            document.getElementById('timelineCurrent').textContent = currentTime.toFixed(1);
+            
+            // Process states
+            const running = activeProcess ? 1 : 0;
+            const ready = readyQueue.length;
+            const waiting = processes.filter(p => p.arrival > currentTime && !completionTime.has(p.id)).length;
+            const completed = completionTime.size;
+            
+            document.getElementById('runningCount').textContent = running;
+            document.getElementById('readyCount').textContent = ready;
+            document.getElementById('waitingCount').textContent = waiting;
+            document.getElementById('completedCount').textContent = completed;
+            
+            // Gantt chart
+            const ganttDiv = document.getElementById('ganttChart');
+            ganttDiv.innerHTML = '';
+            const colors = ['#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe', '#00f2fe'];
+            
+            ganttChart.forEach(block => {
+                const div = document.createElement('div');
+                div.className = 'gantt-block';
+                div.style.backgroundColor = block.pid === 'IDLE' ? '#95a5a6' : 
+                    colors[Math.abs(block.pid.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)) % colors.length];
+                div.innerHTML = `
+                    <strong>${block.pid}</strong>
+                    <small>${block.start}-${block.end}</small>
+                `;
+                div.title = `${block.pid}: ${block.start} → ${block.end}`;
+                ganttDiv.appendChild(div);
+            });
+            
+            // Ready queue
+            const queueDiv = document.getElementById('readyQueueDisplay');
+            queueDiv.innerHTML = '';
+            readyQueue.forEach(p => {
+                const badge = document.createElement('span');
+                badge.style.cssText = 'background: #f39c12; color: white; padding: 5px 12px; border-radius: 20px; font-size: 0.85rem;';
+                badge.textContent = `${p.id} (${remainingBurst.get(p.id)})`;
+                queueDiv.appendChild(badge);
+            });
+            if (readyQueue.length === 0) {
+                queueDiv.innerHTML = '<span style="color: #7f8c8d;">Queue empty</span>';
+            }
+            
+            // Metrics table
+            const tbody = document.getElementById('metricsTableBody');
+            tbody.innerHTML = '';
+            processes.forEach(p => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${p.id}</td>
+                    <td>${p.arrival}</td>
+                    <td>${p.burst}</td>
+                    <td>${completionTime.get(p.id) || '-'}</td>
+                    <td>${turnaroundTime.get(p.id)?.toFixed(1) || '-'}</td>
+                    <td>${waitingTime.get(p.id)?.toFixed(1) || '-'}</td>
+                    <td>${responseTime.get(p.id)?.toFixed(1) || '-'}</td>
+                `;
+            });
+            
+            updateCharts();
+            updateStats();
+        }
+        
+        function updateCharts() {
+            const pids = processes.map(p => p.id);
+            const wtData = processes.map(p => waitingTime.get(p.id) || 0);
+            const tatData = processes.map(p => turnaroundTime.get(p.id) || 0);
+            
+            waitingChart.data.labels = pids;
+            waitingChart.data.datasets[0].data = wtData;
+            waitingChart.update();
+            
+            turnaroundChart.data.labels = pids;
+            turnaroundChart.data.datasets[0].data = tatData;
+            turnaroundChart.update();
+            
+            const avgWT = wtData.reduce((a, b) => a + b, 0) / wtData.length || 0;
+            const avgTAT = tatData.reduce((a, b) => a + b, 0) / tatData.length || 0;
+            const avgRT = processes.map(p => responseTime.get(p.id) || 0).reduce((a, b) => a + b, 0) / processes.length || 0;
+            const cpuUtil = (ganttChart.filter(b => b.pid !== 'IDLE').reduce((sum, b) => sum + (b.end - b.start), 0) / (currentTime || 1)) * 100;
+            
+            if (algorithm === 'traditional') {
+                comparisonChart.data.datasets[0].data = [avgWT, avgTAT, contextSwitches, cpuUtil, avgRT];
+                comparisonChart.data.datasets[1].data = [0, 0, 0, 0, 0];
+            } else {
+                comparisonChart.data.datasets[0].data = [0, 0, 0, 0, 0];
+                comparisonChart.data.datasets[1].data = [avgWT, avgTAT, contextSwitches, cpuUtil, avgRT];
+            }
+            comparisonChart.update();
+            
+            document.getElementById('cpuUtil').textContent = cpuUtil.toFixed(1) + '%';
+        }
+        
+        function updateStats() {
+            const wtValues = Array.from(waitingTime.values());
+            const tatValues = Array.from(turnaroundTime.values());
+            const rtValues = Array.from(responseTime.values());
+            
+            const avgWT = wtValues.length ? wtValues.reduce((a, b) => a + b, 0) / wtValues.length : 0;
+            const avgTAT = tatValues.length ? tatValues.reduce((a, b) => a + b, 0) / tatValues.length : 0;
+            const avgRT = rtValues.length ? rtValues.reduce((a, b) => a + b, 0) / rtValues.length : 0;
+            
+            document.getElementById('avgWT').textContent = avgWT.toFixed(1);
+            document.getElementById('avgTAT').textContent = avgTAT.toFixed(1);
+            document.getElementById('avgRT').textContent = avgRT.toFixed(1);
+            
+            const efficiency = ((avgTAT - avgWT) / avgTAT * 100) || 0;
+            document.getElementById('efficiency').textContent = efficiency.toFixed(1) + '%';
+        }
+        
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            if (tab === 'theory') {
+                updateExplanation('📚 Theory: Round Robin gives each process a time slice. Adaptive RR adjusts quantum based on workload to reduce overhead.');
+            }
+        }
+        
+        function exportData() {
+            let csv = 'PID,Arrival,Burst,Priority,Completion,Turnaround,Waiting,Response\n';
+            processes.forEach(p => {
+                csv += `${p.id},${p.arrival},${p.burst},${p.priority},${completionTime.get(p.id) || ''},${turnaroundTime.get(p.id) || ''},${waitingTime.get(p.id) || ''},${responseTime.get(p.id) || ''}\n`;
+            });
+            
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'scheduling_results.csv';
+            a.click();
+        }
+        
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark');
+        }
+        
+        function showTutorial() {
+            alert('🎓 Adaptive RR Simulator Tutorial:\n\n1. Load preset processes (Sample/Mixed/Random)\n2. Choose algorithm (Traditional/Adaptive/Priority)\n3. Start simulation\n4. Watch the live explanation\n5. Check performance metrics\n\n💡 Pro tip: Compare Traditional vs Adaptive to see reduced context switches!');
+        }
+        
+        window.onload = init;
+    </script>
+</body>
+</html>
